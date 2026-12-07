@@ -1,5 +1,8 @@
 # ClassIsland MCP Server
 
+> [!WARNING]
+> **Work in Progress (WIP)**: This project is under active development. APIs, tool schemas, and plugin endpoints may change before v2.0.
+
 An MCP (Model Context Protocol) server and native plugin for **[ClassIsland 2](https://github.com/ClassIsland/ClassIsland)**, enabling AI assistants to query and manage class schedules, time layouts, subjects, temporary class plans, and application settings via natural language.
 
 ---
