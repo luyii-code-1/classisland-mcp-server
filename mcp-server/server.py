@@ -17,6 +17,8 @@ import shutil
 import subprocess
 import sys
 import threading
+import urllib.error
+import urllib.request
 import uuid
 from pathlib import Path
 from typing import Any
@@ -119,6 +121,42 @@ class IpcBridge:
 
 
 IPC = IpcBridge()
+
+PLUGIN_MCP_URL = os.environ.get("CLASSISLAND_PLUGIN_MCP_URL", "http://127.0.0.1:50987/mcp")
+
+
+def _call_plugin_tool(name: str, arguments: dict[str, Any]) -> dict[str, Any] | None:
+    """Call the in-process ClassIsland MCP Plugin HTTP endpoint if reachable."""
+    payload = json.dumps(
+        {
+            "jsonrpc": "2.0",
+            "id": 1,
+            "method": "tools/call",
+            "params": {"name": name, "arguments": arguments},
+        },
+        ensure_ascii=False,
+    ).encode("utf-8")
+    req = urllib.request.Request(
+        PLUGIN_MCP_URL,
+        data=payload,
+        headers={"Content-Type": "application/json; charset=utf-8"},
+        method="POST",
+    )
+    try:
+        with urllib.request.urlopen(req, timeout=3.0) as resp:
+            body = json.loads(resp.read().decode("utf-8"))
+        if "error" in body:
+            return None
+        res = body.get("result", {})
+        if res.get("isError"):
+            return None
+        content = res.get("content", [])
+        if content and isinstance(content, list):
+            txt = content[0].get("text", "{}")
+            return json.loads(txt)
+    except Exception:
+        return None
+    return None
 
 
 # ---------------------------------------------------------------------------
@@ -821,6 +859,12 @@ def tool_get_recent_logs(args: dict[str, Any]) -> dict[str, Any]:
 
 
 def tool_create_temp_class_plan(args: dict[str, Any]) -> dict[str, Any]:
+    # Prefer in-process plugin (runs on UI thread + saves profile, avoiding IPC race)
+    plugin_res = _call_plugin_tool("create_temp_class_plan", args)
+    if plugin_res is not None:
+        plugin_res["via"] = "plugin"
+        return plugin_res
+
     _, profile = _load_profile()
     cp_id = _find_class_plan_id(profile, args["class_plan"])
     if not cp_id:
@@ -830,16 +874,28 @@ def tool_create_temp_class_plan(args: dict[str, Any]) -> dict[str, Any]:
         tl_id = _find_time_layout_id(profile, args["time_layout"])
         if not tl_id:
             raise ValueError(f"TimeLayout not found: {args['time_layout']}")
-    return IPC.call("create_temp_class_plan", {
+    res = IPC.call("create_temp_class_plan", {
         "class_plan_id": cp_id,
         "time_layout_id": tl_id,
         "enable_datetime": args.get("enable_datetime"),
         "create_temp_time_layout": bool(args.get("create_temp_time_layout", False)),
     })
+    if res.get("ok"):
+        IPC.call("save_live_profile")
+    res["via"] = "ipc"
+    return res
 
 
 def tool_clear_temp_class_plan(_args: dict[str, Any]) -> dict[str, Any]:
-    return IPC.call("clear_temp_class_plan")
+    plugin_res = _call_plugin_tool("clear_temp_class_plan", {})
+    if plugin_res is not None:
+        plugin_res["via"] = "plugin"
+        return plugin_res
+    res = IPC.call("clear_temp_class_plan")
+    if res.get("ok"):
+        IPC.call("save_live_profile")
+    res["via"] = "ipc"
+    return res
 
 
 def tool_convert_temp_to_std(args: dict[str, Any]) -> dict[str, Any]:

@@ -122,14 +122,18 @@ function Handle-Command($req) {
                 $cpId = [System.Guid]::Parse([string]$argsObj.class_plan_id)
                 $tlId = $null
                 if ($argsObj.time_layout_id) {
-                    $tlId = [System.Nullable[System.Guid]]::new([System.Guid]::Parse([string]$argsObj.time_layout_id))
+                    $tlId = [System.Guid]::Parse([string]$argsObj.time_layout_id)
                 }
                 $enableDt = $null
                 if ($argsObj.enable_datetime) {
-                    $enableDt = [System.Nullable[System.DateTime]]::new([System.DateTime]::Parse([string]$argsObj.enable_datetime))
+                    $enableDt = [System.DateTime]::Parse([string]$argsObj.enable_datetime)
                 }
                 $createTempTl = [bool]($argsObj.create_temp_time_layout)
-                $res = $script:ProfileSvc.CreateTempClassPlan($cpId, $tlId, $enableDt, $createTempTl)
+                $method = [ClassIsland.Shared.IPC.Abstractions.Services.IPublicProfileService].GetMethod(
+                    "CreateTempClassPlan",
+                    [Type[]]@([System.Guid], [System.Nullable[System.Guid]], [System.Nullable[System.DateTime]], [bool])
+                )
+                $res = $method.Invoke($script:ProfileSvc, [object[]]@($cpId, $tlId, $enableDt, $createTempTl))
                 return @{
                     ok = ($null -ne $res)
                     temp_class_plan_id = if ($null -ne $res) { [string]$res } else { $null }
@@ -142,9 +146,11 @@ function Handle-Command($req) {
             "convert_temp_to_std" {
                 if ($argsObj.class_plan_id) {
                     $cpId = [System.Guid]::Parse([string]$argsObj.class_plan_id)
-                    $script:ProfileSvc.ConvertToStdClassPlan($cpId)
+                    $m = [ClassIsland.Shared.IPC.Abstractions.Services.IPublicProfileService].GetMethod("ConvertToStdClassPlan", [Type[]]@([System.Guid]))
+                    $null = $m.Invoke($script:ProfileSvc, [object[]]@($cpId))
                 } else {
-                    $script:ProfileSvc.ConvertToStdClassPlan()
+                    $m = [ClassIsland.Shared.IPC.Abstractions.Services.IPublicProfileService].GetMethod("ConvertToStdClassPlan", [Type[]]@())
+                    $null = $m.Invoke($script:ProfileSvc, @())
                 }
                 return @{ ok = $true }
             }
@@ -152,9 +158,10 @@ function Handle-Command($req) {
                 $groupId = [System.Guid]::Parse([string]$argsObj.group_id)
                 $expireDt = $null
                 if ($argsObj.expire_datetime) {
-                    $expireDt = [System.Nullable[System.DateTime]]::new([System.DateTime]::Parse([string]$argsObj.expire_datetime))
+                    $expireDt = [System.DateTime]::Parse([string]$argsObj.expire_datetime)
                 }
-                $script:ProfileSvc.SetupTempClassPlanGroup($groupId, $expireDt)
+                $m = [ClassIsland.Shared.IPC.Abstractions.Services.IPublicProfileService].GetMethod("SetupTempClassPlanGroup", [Type[]]@([System.Guid], [System.Nullable[System.DateTime]]))
+                $null = $m.Invoke($script:ProfileSvc, [object[]]@($groupId, $expireDt))
                 return @{ ok = $true }
             }
             "clear_temp_class_plan_group" {
@@ -162,7 +169,8 @@ function Handle-Command($req) {
                 return @{ ok = $true }
             }
             "save_live_profile" {
-                $script:ProfileSvc.SaveProfile()
+                $m = [ClassIsland.Shared.IPC.Abstractions.Services.IPublicProfileService].GetMethod("SaveProfile", [Type[]]@())
+                $null = $m.Invoke($script:ProfileSvc, @())
                 return @{ ok = $true }
             }
             "navigate_uri" {

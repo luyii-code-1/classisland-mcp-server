@@ -291,13 +291,15 @@ public sealed class McpHttpHostedService : IHostedService, IDisposable
         new
         {
             name = "create_temp_class_plan",
-            description = "创建临时层课表。",
+            description = "在 UI 线程安全创建临时层课表（可指定时间表、启用日期与是否创建临时时间表）并保存档案。",
             inputSchema = new
             {
                 type = "object",
                 properties = new
                 {
                     class_plan = new { type = "string" },
+                    time_layout = new { type = "string" },
+                    enable_datetime = new { type = "string" },
                     create_temp_time_layout = new { type = "boolean" }
                 },
                 required = new[] { "class_plan" }
@@ -306,7 +308,7 @@ public sealed class McpHttpHostedService : IHostedService, IDisposable
         new
         {
             name = "clear_temp_class_plan",
-            description = "清空临时层课表。",
+            description = "清空临时层课表并保存档案。",
             inputSchema = new { type = "object", properties = new { } }
         },
         new
@@ -406,13 +408,29 @@ public sealed class McpHttpHostedService : IHostedService, IDisposable
                 "create_temp_class_plan" => await Dispatcher.UIThread.InvokeAsync(() =>
                 {
                     var cpEntry = FindClassPlan(args["class_plan"]!.GetValue<string>());
+                    Guid? tlId = null;
+                    if (args["time_layout"] != null && !string.IsNullOrWhiteSpace(args["time_layout"]!.GetValue<string>()))
+                    {
+                        var tlRef = args["time_layout"]!.GetValue<string>();
+                        var tlEntry = _profileService.Profile.TimeLayouts.FirstOrDefault(
+                            kv => kv.Key.ToString() == tlRef || kv.Value.Name == tlRef);
+                        if (tlEntry.Value == null) throw new KeyNotFoundException($"TimeLayout not found: {tlRef}");
+                        tlId = tlEntry.Key;
+                    }
+                    DateTime? enableDt = null;
+                    if (args["enable_datetime"] != null && !string.IsNullOrWhiteSpace(args["enable_datetime"]!.GetValue<string>()))
+                    {
+                        enableDt = DateTime.Parse(args["enable_datetime"]!.GetValue<string>()).Date;
+                    }
                     var createTl = args["create_temp_time_layout"]?.GetValue<bool>() ?? false;
-                    var res = _profileService.CreateTempClassPlan(cpEntry.Key, null, null, createTl);
+                    var res = _profileService.CreateTempClassPlan(cpEntry.Key, tlId, enableDt, createTl);
+                    _profileService.SaveProfile();
                     return new { ok = res != null, temp_class_plan_id = res?.ToString() };
                 }),
                 "clear_temp_class_plan" => await Dispatcher.UIThread.InvokeAsync(() =>
                 {
                     _profileService.ClearTempClassPlan();
+                    _profileService.SaveProfile();
                     return new { ok = true };
                 }),
                 "navigate_uri" => await Dispatcher.UIThread.InvokeAsync(() =>
