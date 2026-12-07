@@ -1,0 +1,13 @@
+{
+  "mcpServers": {
+    "classisland": {
+      "command": "python",
+      "args": [
+        "C:\\path\\to\\classisland-mcp-server\\mcp-server\\server.py"
+      ],
+      "env": {
+        "CLASSISLAND_DIR": "C:\\path\\to\\ClassIsland"
+      }
+    }
+  }
+}

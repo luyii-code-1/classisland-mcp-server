@@ -1,0 +1,11 @@
+__pycache__/
+*.py[cod]
+*.bak
+*.tmp
+bin/
+obj/
+dist/
+.vs/
+.vscode/
+.DS_Store
+Thumbs.db
